@@ -42,7 +42,7 @@ try:
     from etw.GUID import GUID
     from etw.common import RETURN_RAW_UNFORMATTED_DATA
 except ImportError:
-    print("FATAL: pywintrace not installed. Run:  pip install pywintrace", file=sys.stderr)
+    print("FATAL: compatible pywintrace is required. Run: python -m pip install -r requirements.txt", file=sys.stderr)
     sys.exit(2)
 
 colorama.init()
