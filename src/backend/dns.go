@@ -66,27 +66,27 @@ func (a *App) dnsAdditionalTTL() uint32 {
 	return a.config.Netfilter.IPSet.AdditionalTTL
 }
 
-func (a *App) startDNSListeners(ctx context.Context, errChan chan error) {
+func (a *App) startDNSListeners(ctx context.Context, reportFatal func(error)) {
 	host := a.dnsConfig().Host
 	go func() {
 		addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", host.Address, host.Port))
 		if err != nil {
-			errChan <- fmt.Errorf("failed to resolve udp address: %v", err)
+			reportFatal(fmt.Errorf("failed to resolve udp address: %v", err))
 			return
 		}
 		if err = a.dnsMITM.ListenUDP(ctx, addr); err != nil {
-			errChan <- fmt.Errorf("failed to serve DNS UDP proxy: %v", err)
+			reportFatal(fmt.Errorf("failed to serve DNS UDP proxy: %v", err))
 		}
 	}()
 
 	go func() {
 		addr, err := net.ResolveTCPAddr("tcp", fmt.Sprintf("%s:%d", host.Address, host.Port))
 		if err != nil {
-			errChan <- fmt.Errorf("failed to resolve tcp address: %v", err)
+			reportFatal(fmt.Errorf("failed to resolve tcp address: %v", err))
 			return
 		}
 		if err = a.dnsMITM.ListenTCP(ctx, addr); err != nil {
-			errChan <- fmt.Errorf("failed to serve DNS TCP proxy: %v", err)
+			reportFatal(fmt.Errorf("failed to serve DNS TCP proxy: %v", err))
 		}
 	}()
 }

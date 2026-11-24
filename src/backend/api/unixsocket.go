@@ -16,7 +16,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func SetupUnixSocket(a app.Main, errChan chan error) (*http.Server, error) {
+func SetupUnixSocket(a app.Main, reportFatal func(error)) (*http.Server, error) {
 	if err := os.Remove(constant.SockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("failed to remove existing UNIX socket: %w", err)
 	}
@@ -37,7 +37,7 @@ func SetupUnixSocket(a app.Main, errChan chan error) (*http.Server, error) {
 	log.Info().Msgf("Starting UNIX socket on %s", constant.SockPath)
 	go func() {
 		if e := srv.Serve(socket); e != nil && e != http.ErrServerClosed {
-			errChan <- fmt.Errorf("failed to serve UNIX socket: %v", e)
+			reportFatal(fmt.Errorf("failed to serve UNIX socket: %v", e))
 		}
 		socket.Close()
 		os.Remove(constant.SockPath)

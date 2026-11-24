@@ -155,7 +155,7 @@ func (a *App) Start(ctx context.Context) (err error) {
 
 	newCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errChan := make(chan error)
+	listenerErrors, reportFatal := newListenerErrorReporter()
 
 	// Коммиттер запускается ДО открытия сокетов: хук netfilter.d бьёт в
 	// unix-сокет, и событие может прийти сразу после SetupUnixSocket. До
@@ -176,17 +176,17 @@ func (a *App) Start(ctx context.Context) (err error) {
 	// The IIFE keeps partially opened servers available for cleanup on error.
 	lifecycleErr := func() error {
 		var err error
-		httpServer, err = api.SetupHTTP(a, errChan)
+		httpServer, err = api.SetupHTTP(a, reportFatal)
 		if err != nil {
 			return fmt.Errorf("setup http fail: %w", err)
 		}
 
-		unixServer, err = api.SetupUnixSocket(a, errChan)
+		unixServer, err = api.SetupUnixSocket(a, reportFatal)
 		if err != nil {
 			return fmt.Errorf("setup unix socket fail: %w", err)
 		}
 
-		a.startDNSListeners(newCtx, errChan)
+		a.startDNSListeners(newCtx, reportFatal)
 
 		for _, linkName := range a.config.Link {
 			link, err := netlink.LinkByName(linkName)
@@ -279,7 +279,7 @@ func (a *App) Start(ctx context.Context) (err error) {
 		defer func() { _, _ = a.recordsCache.Save(recordsCacheSnapshotLocation, a.isPersistableDomain) }()
 	}
 
-	a.startSubscriptionSyncLoop(newCtx, errChan)
+	a.startSubscriptionSyncLoop(newCtx)
 	a.startStaticSubnetReassertLoop(newCtx)
 
 	for {
@@ -288,10 +288,25 @@ func (a *App) Start(ctx context.Context) (err error) {
 			a.handleLink(event)
 		case event := <-addrUpdateChannel:
 			a.handleAddr(event)
-		case err := <-errChan:
+		case err := <-listenerErrors:
 			return err
 		case <-ctx.Done():
 			return nil
+		}
+	}
+}
+
+// App.Start reads at most one listener error. Keep the first pending error and
+// let every listener exit even if startup or shutdown leaves no reader.
+func newListenerErrorReporter() (<-chan error, func(error)) {
+	errs := make(chan error, 1)
+	return errs, func(err error) {
+		if err == nil {
+			return
+		}
+		select {
+		case errs <- err:
+		default:
 		}
 	}
 }

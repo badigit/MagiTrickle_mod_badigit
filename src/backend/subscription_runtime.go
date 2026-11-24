@@ -123,7 +123,7 @@ func rulesEquivalent(a, b []*models.Rule) bool {
 	return true
 }
 
-func (a *App) startSubscriptionSyncLoop(ctx context.Context, _ chan error) {
+func (a *App) startSubscriptionSyncLoop(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()

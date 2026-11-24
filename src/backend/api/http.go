@@ -26,7 +26,7 @@ const (
 	skinsFolderLocation    = constant.AppShareDir + "/skins"
 )
 
-func SetupHTTP(a app.Main, errChan chan error) (*http.Server, error) {
+func SetupHTTP(a app.Main, reportFatal func(error)) (*http.Server, error) {
 	if !a.Config().HTTPWeb.Enabled {
 		log.Info().Msg("HTTP WebUI disabled by configuration")
 		return nil, nil
@@ -123,7 +123,7 @@ func SetupHTTP(a app.Main, errChan chan error) (*http.Server, error) {
 	log.Info().Msgf("Starting HTTP server on %s", addr)
 	go func() {
 		if e := srv.Serve(listener); e != nil && e != http.ErrServerClosed {
-			errChan <- fmt.Errorf("failed to serve HTTP: %v", e)
+			reportFatal(fmt.Errorf("failed to serve HTTP: %v", e))
 		}
 		listener.Close()
 	}()
