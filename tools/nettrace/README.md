@@ -28,6 +28,14 @@ both its process and its destination.
 pip install -r requirements.txt
 ```
 
+No deps installed and no desire to install them globally? Running the script
+with a bare `python` re-launches itself once through the штатный
+`uv run --no-project --with-requirements requirements.txt --python 3.14`
+(no global installs, no PATH changes; `NETTRACE_IN_UV` guards recursion and
+uv absence falls back to the pip hint). Pinned 3.14 keeps the ephemeral env
+reproducible. Import-time checks in tests are untouched — the relaunch fires
+only for direct script execution.
+
 ## Usage
 
 ```powershell

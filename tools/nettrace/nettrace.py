@@ -22,8 +22,10 @@ import ipaddress
 import json
 import os
 import pathlib
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -33,18 +35,60 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, wait
 from queue import Queue, Empty
 
+
+def _missing_deps():
+    missing = []
+    for module, package in (("requests", "requests"),
+                            ("colorama", "colorama"),
+                            ("etw", "pywintrace")):
+        try:
+            __import__(module)
+        except ImportError:
+            missing.append(package)
+    return missing
+
+
+def _relaunch_under_uv(missing):
+    """Re-exec the script under an ephemeral uv environment.
+
+    Local relaunch for a bare interpreter without project deps: builds from
+    requirements.txt via the штатный `uv run --no-project --with-requirements`
+    — no global installs, no PATH changes. Python 3.14 pinned for
+    reproducibility (oldest interpreter verified with pywintrace 0.2.0 here).
+    NETTRACE_IN_UV is set by this relaunch; if deps are still missing
+    inside that env, fail with the manual hint instead of looping. Runs only
+    for direct script execution, never on import (tests manage their own env).
+    """
+    requirements = pathlib.Path(__file__).resolve().with_name("requirements.txt")
+    hint = f'Run: python -m pip install -r "{requirements}"'
+    if os.environ.get("NETTRACE_IN_UV"):
+        print(f"FATAL: {', '.join(missing)} missing even inside the uv environment. {hint}",
+              file=sys.stderr)
+        sys.exit(2)
+    uv = shutil.which("uv")
+    if uv is None:
+        print(f"FATAL: {', '.join(missing)} missing and uv not found. {hint}",
+              file=sys.stderr)
+        sys.exit(2)
+    env = os.environ.copy()
+    env["NETTRACE_IN_UV"] = "1"
+    cmd = [uv, "run", "--no-project", "--with-requirements", str(requirements),
+           "--python", "3.14", "python", "-X", "utf8",
+           str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]
+    sys.exit(subprocess.call(cmd, env=env))
+
+
+if __name__ == "__main__":
+    _missing = _missing_deps()
+    if _missing:
+        _relaunch_under_uv(_missing)
+
 import requests
 import colorama
-
-try:
-    from etw import ETW, ProviderInfo
-    from etw.etw import TraceProperties
-    from etw.GUID import GUID
-    from etw.common import RETURN_RAW_UNFORMATTED_DATA
-except ImportError:
-    requirements = pathlib.Path(__file__).resolve().with_name("requirements.txt")
-    print(f'FATAL: compatible pywintrace is required. Run: python -m pip install -r "{requirements}"', file=sys.stderr)
-    sys.exit(2)
+from etw import ETW, ProviderInfo
+from etw.etw import TraceProperties
+from etw.GUID import GUID
+from etw.common import RETURN_RAW_UNFORMATTED_DATA
 
 colorama.init()
 
